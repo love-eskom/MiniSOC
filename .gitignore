@@ -1,15 +1,11 @@
-# Python
+# Python-generated files
 __pycache__/
 *.py[cod]
-*$py.class
+*.egg-info/
 
-# Pytest
+# Testing
 .pytest_cache/
 
-# Virtual environments
+# Virtual environments and secrets
 .venv/
-venv/
-env/
-
-# Environment variables
 .env
