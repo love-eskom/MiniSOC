@@ -23,9 +23,9 @@ class EventSchema:
         event_type: type of event.
         
     optional fields:
-        source_ip: IP address that initiated the event.
+        source_ip: IP address associated with the origin of the event.
         destination_ip: IP address targeted. 
-        destination port: Virtual destination interface.
+        destination port: Numbers identifying network service.
         user: User associated with the event.
         status: result of the event.
     """
