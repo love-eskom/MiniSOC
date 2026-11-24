@@ -10,7 +10,7 @@ class StateCache():
         if isinstance(window_seconds, bool) or not isinstance(window_seconds, int):
             raise TypeError("window_seconds must be an int, not a bool")
         if window_seconds <= 0:
-            raise ValueError("window_seconds must not be a positive integer")
+            raise ValueError("window_seconds must be a positive integer")
 
         self.window_seconds  = window_seconds
         self.events : dict[str, list[EventSchema]] = {}
@@ -33,7 +33,7 @@ class StateCache():
         if source_ip not in self.events:
             return []
         
-        return self.events[source_ip]
+        return list(self.events[source_ip])
     
     def expire_events(self, source_ip:str, current_time:datetime) -> None:
         if source_ip not in self.events:
