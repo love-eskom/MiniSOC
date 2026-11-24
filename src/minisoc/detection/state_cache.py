@@ -7,7 +7,12 @@ class StateCache():
     """
     
     def __init__(self, window_seconds: int = 300):
-        self.window  = window_seconds
+        if isinstance(window_seconds, bool) or not isinstance(window_seconds, int):
+            raise TypeError("window_seconds must be an int, not a bool")
+        if window_seconds <= 0:
+            raise ValueError("window_seconds must not be a positive integer")
+
+        self.window_seconds  = window_seconds
         self.events : dict[str, list[EventSchema]] = {}
         
     
@@ -23,7 +28,7 @@ class StateCache():
         self.events[event.source_ip].append(event)
         
         
-    def get_event(self, source_ip:str) -> list[EventSchema]:
+    def get_events(self, source_ip:str) -> list[EventSchema]:
         """Retrieves events associated with an IP"""
         if source_ip not in self.events:
             return []
@@ -34,7 +39,7 @@ class StateCache():
         if source_ip not in self.events:
             return
         
-        cutoff = current_time - timedelta(seconds=self.window) 
+        cutoff = current_time - timedelta(seconds=self.window_seconds) 
         
         active_events: list[EventSchema] = []
         

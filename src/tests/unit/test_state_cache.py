@@ -1,3 +1,4 @@
+import pytest 
 from datetime import datetime
 from minisoc.detection.state_cache import StateCache
 from minisoc.models.event import EventSchema
@@ -20,8 +21,8 @@ def test_add_and_get_groups_by_source_ip():
     cache.add_event(make_event(source_ip="192.168.1.50"))
     cache.add_event(make_event(source_ip="10.0.0.1"))
     
-    assert len(cache.get_event("192.168.1.50")) == 2
-    assert len(cache.get_event("10.0.0.1")) == 1
+    assert len(cache.get_events("192.168.1.50")) == 2
+    assert len(cache.get_events("10.0.0.1")) == 1
     
 def test_add_event_ignores_none_source_ip():
     cache = StateCache()
@@ -33,7 +34,7 @@ def test_get_events_unkown_ip_returns_empty_list():
     cache = StateCache()
     cache.add_event(make_event(source_ip="192.168.8.1"))
 
-    assert cache.get_event("10.0.0.1") == []
+    assert cache.get_events("10.0.0.1") == []
     
 def test_expire_events_respects_incslusive_boundary():
     cache = StateCache(window_seconds=300)
@@ -49,7 +50,7 @@ def test_expire_events_respects_incslusive_boundary():
 
     cache.expire_events(ip, current_time=datetime(2026, 11, 23, 10, 6, 0))
 
-    remaining = cache.get_event(ip)
+    remaining = cache.get_events(ip)
     assert len(remaining) == 2
     assert remaining[0].timestamp == datetime(2026, 11, 23, 10, 1, 0)
     assert remaining[1].timestamp == datetime(2026, 11, 23, 10, 3, 0)
@@ -62,4 +63,14 @@ def test_expire_events_deletes_key_when_all_events_expire():
     cache.expire_events(ip, current_time=datetime(2026, 11, 23, 10, 6, 0))
 
     assert ip not in cache.events
-    assert cache.get_event(ip) == []
+    assert cache.get_events(ip) == []
+    
+def test_invalid_window_seconds_rejected() -> None:
+    with pytest.raises(ValueError):
+        StateCache(window_seconds=0)
+
+    with pytest.raises(ValueError):
+        StateCache(window_seconds=-300)
+
+    with pytest.raises(TypeError):
+        StateCache(window_seconds=True)
