@@ -30,13 +30,13 @@ def test_add_event_ignores_none_source_ip():
 
     assert cache.events == {}
 
-def test_get_events_unkown_ip_returns_empty_list():
+def test_get_events_unknown_ip_returns_empty_list():
     cache = StateCache()
     cache.add_event(make_event(source_ip="192.168.8.1"))
 
     assert cache.get_events("10.0.0.1") == []
     
-def test_expire_events_respects_incslusive_boundary():
+def test_expire_events_respects_inclusive_boundary():
     cache = StateCache(window_seconds=300)
     ip = "192.168.1.50"
 
@@ -74,3 +74,37 @@ def test_invalid_window_seconds_rejected() -> None:
 
     with pytest.raises(TypeError):
         StateCache(window_seconds=True)
+        
+def test_get_events_returns_copy_to_protect_internal_state() -> None:
+    cache = StateCache()
+    ip = "192.168.1.50"
+    cache.add_event(make_event(source_ip=ip))
+
+    returned_events = cache.get_events(ip)
+    returned_events.clear()
+
+    assert len(cache.get_events(ip)) == 1
+    
+
+def test_expire_events_handles_out_of_order_timestamps() -> None:
+    cache = StateCache(window_seconds=300)
+    ip = "192.168.1.50"
+
+    recent_event = make_event(source_ip=ip, timestamp=datetime(2026, 11, 23, 10, 4, 0))
+    expired_event = make_event(source_ip=ip, timestamp=datetime(2026, 11, 23, 10, 0, 30))
+
+    # Add newer event before older event
+    cache.add_event(recent_event)
+    cache.add_event(expired_event)
+
+    cache.expire_events(ip, current_time=datetime(2026, 11, 23, 10, 6, 0))
+
+    remaining = cache.get_events(ip)
+    assert len(remaining) == 1
+    assert remaining[0].timestamp == datetime(2026, 11, 23, 10, 4, 0)
+    
+    
+def test_expire_events_unknown_ip_does_not_raise() -> None:
+    cache = StateCache()
+    cache.expire_events("10.0.0.99", current_time=datetime(2026, 11, 23, 10, 6, 0))
+    assert cache.events == {}
