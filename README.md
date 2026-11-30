@@ -86,18 +86,18 @@ Detection thresholds and time windows will be configurable where appropriate.
 
 ```text
 MiniSOC/
+├── .vscode/
 ├── docs/
-│   ├── adr/
-│   ├── testing/
-│   └── development/
+│   ├── architecture/
+│   └── testing/
 ├── src/
-│   └── minisoc/
-│       ├── models/
-│       ├── parsers/
-│       └── detection/
-└── tests/
-    ├── unit/
-    └── integration/
+│   ├── minisoc/
+│   │   ├── detection/
+│   │   ├── models/
+│   │   └── parsers/
+│   └── tests/
+│       └── unit/
+└── ...
 ```
 
 ## Testing
