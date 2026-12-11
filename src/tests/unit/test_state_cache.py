@@ -108,3 +108,4 @@ def test_expire_events_unknown_ip_does_not_raise() -> None:
     cache = StateCache()
     cache.expire_events("10.0.0.99", current_time=datetime(2026, 11, 23, 10, 6, 0))
     assert cache.events == {}
+    
