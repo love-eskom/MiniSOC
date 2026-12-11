@@ -8,9 +8,9 @@ from minisoc.models.event import EventSchema
 
 def make_event(
     *,
-    event_type: str = "SSH Authentication",
+    event_type: str = "SSH authentication",
     status: str = "Failed",
-    source_ip: str = "185.220.101.42",
+    source_ip: str | None = "185.220.101.42",
     destination_ip: str | None = "10.0.0.15",
     user: str | None = "admin",
     timestamp: datetime | None = None,
@@ -86,6 +86,39 @@ def test_multiple_users_sets_user_to_none() -> None:
 
     assert alert is not None
     assert alert.user is None
+
+
+def test_multiple_different_source_ip() -> None:
+    rule = BruteForce(login_threshold=5)
+    events = [
+        make_event(),
+        make_event(),
+        make_event(),
+        make_event(source_ip="192.168.1.50"),
+        make_event(source_ip="192.168.1.50"),
+    ]
+
+    alert = rule.evaluate(events)
+    assert alert is None
+
+
+def test_missing_source_ip_ignored() -> None:
+    rule = BruteForce(login_threshold=5)
+    events = [make_event(source_ip=None) for _ in range(5)]
+
+    assert rule.evaluate(events) is None
+
+
+def test_above_threshold_returns_all_events() -> None:
+    rule = BruteForce(login_threshold=5, window_seconds=120)
+    events = [make_event() for _ in range(8)]
+
+    alert = rule.evaluate(events)
+
+    assert alert is not None
+    assert len(alert.events) == 8
+    assert "120 seconds" in alert.description
+    
 
 
 @pytest.mark.parametrize("bad_threshold", [0, -1, True, False])
