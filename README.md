@@ -127,7 +127,7 @@ Architectural decisions are recorded in Architecture Decision Records (ADRs).
 - [x] Parser architecture
 - [x] Linux SSH authentication parser
 - [x] Stateful detection foundation
-- [ ] SSH brute-force detection
+- [x] SSH brute-force detection
 - [ ] Port-scan detection
 - [ ] Post-brute-force successful authentication detection
 - [ ] Detection pipeline integration
