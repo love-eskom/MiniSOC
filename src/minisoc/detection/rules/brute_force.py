@@ -30,6 +30,7 @@ class BruteForce:
 
         self.login_threshold = login_threshold
         self.window_seconds = window_seconds
+        self.rule_id = "RULE-101"
 
     def evaluate(self, events: list[EventSchema]) -> Alert | None:
         """Evaluate authentication events for SSH brute-force activity.
