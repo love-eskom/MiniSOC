@@ -60,11 +60,15 @@ def test_suppresses_duplicate_alerts_above_threshold(engine: DetectionEngine) ->
     """Does not spam duplicate alerts on 6th+ failed attempts inside the window."""
     base_time = datetime(2026, 12, 14, 12, 0, 0)
 
-    # Reach threshold on attempt 5
+    # Verify attempts 1-4 return no alerts and attempt 5 triggers 1 alert
     for i in range(5):
-        engine.process_event(
+        alerts = engine.process_event(
             make_event(timestamp=base_time + timedelta(seconds=i * 5))
         )
+        if i < 4:
+            assert alerts == []
+        else:
+            assert len(alerts) == 1
 
     # Attempts 6 and 7 remain suppressed while the active count stays >= 5
     alerts_6 = engine.process_event(
@@ -105,29 +109,86 @@ def test_rearms_suppression_after_events_expire(engine: DetectionEngine) -> None
 
 
 def test_tracks_multiple_source_ips_independently(engine: DetectionEngine) -> None:
-    """Events from different IPs are evaluated and suppressed independently."""
+    """Each IP can independently trigger and suppress its own RULE-101 alert."""
+    base_time = datetime(2026, 12, 14, 12, 0, 0)
+    ip_a = "185.220.101.42"
+    ip_b = "192.168.1.50"
+
+    # IP A hits 5 failures -> triggers alert
+    for i in range(5):
+        alerts = engine.process_event(
+            make_event(source_ip=ip_a, timestamp=base_time + timedelta(seconds=i))
+        )
+        if i < 4:
+            assert alerts == []
+        else:
+            assert len(alerts) == 1
+            assert alerts[0].source_ip == ip_a
+
+    # IP B hits 5 failures -> triggers its own alert (not suppressed by IP A)
+    for i in range(5):
+        alerts = engine.process_event(
+            make_event(source_ip=ip_b, timestamp=base_time + timedelta(seconds=i))
+        )
+        if i < 4:
+            assert alerts == []
+        else:
+            assert len(alerts) == 1
+            assert alerts[0].source_ip == ip_b
+
+    # Further attempts from both IPs are suppressed independently
+    assert (
+        engine.process_event(
+            make_event(source_ip=ip_a, timestamp=base_time + timedelta(seconds=10))
+        )
+        == []
+    )
+    assert (
+        engine.process_event(
+            make_event(source_ip=ip_b, timestamp=base_time + timedelta(seconds=10))
+        )
+        == []
+    )
+
+
+def test_different_rules_have_independent_suppression() -> None:
+    """Suppression key (rule_id, source_ip) isolates suppression per rule."""
+
+    class DummyRule:
+        def __init__(self, rule_id: str, trigger_on: int) -> None:
+            self.rule_id = rule_id
+            self.trigger_on = trigger_on
+
+        def evaluate(self, events: list[EventSchema]) -> Alert | None:
+            if len(events) >= self.trigger_on:
+                return Alert(
+                    timestamp=events[-1].timestamp,
+                    alert_type="Test alert",
+                    rule_id=self.rule_id,
+                    severity="Medium",
+                    description="Dummy rule triggered",
+                    source_ip=events[0].source_ip,
+                    first_seen=events[0].timestamp,
+                    last_seen=events[-1].timestamp,
+                )
+            return None
+
+    cache = StateCache(window_seconds=300)
+    rule_1 = DummyRule(rule_id="RULE-TEST-1", trigger_on=1)
+    rule_2 = DummyRule(rule_id="RULE-TEST-2", trigger_on=2)
+    engine = DetectionEngine(state_cache=cache, rules=[rule_1, rule_2])
+
     base_time = datetime(2026, 12, 14, 12, 0, 0)
 
-    # 3 failures from IP A, 3 failures from IP B -> neither reaches 5
-    for i in range(3):
-        assert (
-            engine.process_event(
-                make_event(
-                    source_ip="185.220.101.42",
-                    timestamp=base_time + timedelta(seconds=i),
-                )
-            )
-            == []
-        )
-        assert (
-            engine.process_event(
-                make_event(
-                    source_ip="192.168.1.50",
-                    timestamp=base_time + timedelta(seconds=i),
-                )
-            )
-            == []
-        )
+    # Event 1 triggers only RULE-TEST-1
+    alerts_1 = engine.process_event(make_event(timestamp=base_time))
+    assert [a.rule_id for a in alerts_1] == ["RULE-TEST-1"]
+
+    # Event 2 triggers RULE-TEST-2 while RULE-TEST-1 stays suppressed
+    alerts_2 = engine.process_event(
+        make_event(timestamp=base_time + timedelta(seconds=5))
+    )
+    assert [a.rule_id for a in alerts_2] == ["RULE-TEST-2"]
 
 
 def test_ignores_event_without_source_ip(engine: DetectionEngine) -> None:
