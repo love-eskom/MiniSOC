@@ -1,67 +1,37 @@
 # ADR-002: Stateful Detection Architecture
 
 - **Status:** Accepted
-- **Date:** 2026-11-23
-- **Decision area:** Detection Foundation
+- **Date:** 23 November 2026
+- **Author:** GK Thabethe
 
-## 1. Context
+## Context
 
-MiniSOC needs to identify suspicious activity that cannot be detected by examining individual security events in isolation.
+Some attacks only make sense across multiple events. One failed SSH login might be a typo while five from the same IP in few minutes might indicate a brute-force attack.
 
-For example, a single failed SSH login may be harmless. However, multiple failed login attempts from the same source IP within a short period may indicate a brute-force attack.
+MiniSOC needs a way to remember events per source, forget old ones, and let rules check that history wihtout mixing different attackers together.
 
-The detection engine therefore needs to retain and evaluate relevant historical events.
+## Decision
 
-## 2. Decision
+Use a stateful detection setup with three clear parts:
 
-MiniSOC will implement a stateful detection foundation consisting of:
+- **State Cache** (`StateCache`): Stores recent events grouped by `source_ip`
+- **Sliding Window**: Keeps events in a set time window (`window_seconds`, default `300`)
 
-- **State Cache:** Maintains relevant security event history, grouped by source IP address.
-- **Sliding Window:** Retains events within a configurable time period and expires events outside that period.
-- **Detection Rules:** Evaluate accumulated events against defined detection conditions and generate alerts when thresholds are reached.
+- **Detection Rules** Read the retained evenets for an IP and decide whether to raise an `Alert`
 
-## 3. Initial Configuration
-
-The initial configuration for RULE-101 (SSH Brute Force Detection) is:
-
-| Setting | Decision |
-|---|---|
-| State grouping | Source IP address |
-| Time window | 300 seconds (5 minutes) |
-| Detection threshold | 5 failed SSH authentication events |
-| Event expiry | Remove events older than the active window |
-
-## 4. Architectural Responsibilities
-
-The State Cache is responsible for retaining relevant event history.
-
-The Sliding Window is responsible for maintaining the active time period.
-
-Detection Rules are responsible for interpreting the retained events and determining whether suspicious activity has occurred.
-
-These responsibilities will remain separate to support maintainability, testing, and future detection rules.
-
-## 5. Consequences
+## Consequences
 
 ### Positive
-- Enables detection of patterns across multiple events.
-- Supports time-based detection rules.
-- Allows events from different source IP addresses to be evaluated independently.
-- Provides a foundation for additional stateful detection rules.
+
+- Detects multi-event attacks like SSH brute force (`RULE-101`)
+- Keeps each `source_ip` isolated so unrealated traffic does not combine to reach a threshold
+  -Keeps rule logic separate from each storage and expiry.
 
 ### Trade-offs
-- Requires memory management and event expiry.
-- Requires careful handling of event timestamps and time-window boundaries.
-- Introduces additional complexity compared with stateless event evaluation.
 
-## 6. Initial Scope
+- Uses memory to hold recent events in process
+- Requires careful timestamp and boundary handling (`>= cutoff`)
 
-The first implementation will support the requirements of RULE-101.
+## Implementation Status
 
-Future rules, including port-scan detection and successful authentication following brute-force activity, will build on this foundation.
-
-Persistent storage, distributed state management, and multi-host correlation are outside the initial scope.
-
-## 7. Implementation Status
-
-**Decision accepted. Implementation pending.**
+`StateCache` in `src/minisoc/detection/state_cache.py` stores `dict[str, list[EventSchema]]` and exposes `add_event`, `get_events`, and `expire_events`. Rules like `BruteForce` evaluate those events against their own thresholds.
