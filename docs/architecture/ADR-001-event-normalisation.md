@@ -1,63 +1,39 @@
 # ADR-001: Normalize Security Events
 
-- _Status:_ Accepted
-- _Date:_ 2026-08-23
-- _Decision area:_ Event Normalisation
+**Status:** Accepted  
+**Date:** 23 August 2026  
+**Author:** GK Thabethe
 
-## 1. Context
+## Context
 
-MiniSOC will ingest security telemetry from multiple heterogeneous sources, including Linux authentication logs, Windows Event Logs, firewall logs, and network telemetry.
+MiniSOC takes in security events from different sources such as Linux Auth log, firewall logs, and windows event logs. Each soure used it's own field names and text format
 
-Each source uses different field names, structures, and formats. Evaluating raw log entries directly across detection components would couple detection logic to individual log formats.
+If detection rules read raw log lines directly, every new log format would force changes across the detection layer
 
-## 2. Decision
+## Decision
 
-MiniSOC will convert all incoming security telemetry into a common `EventSchema` before passing events to the detection engine and downstream components.
+Convert all incoming telemetry into a single `EventSchema` dataclass before passing events to `StateCache`, detection rules, or `DetectionEngine`
 
-## 3. Normalisation Scope
+Parsers extract source specific fields and map them into
 
-The initial normalisation approach focuses on:
+`EventSchema` (`timestamp`, `event_type`, and optional `source_ip`, `destination_ip`, `destination_port`, `user`, and `status`)
 
-| _Aspect_              | _Decision_                                                                      |
-| --------------------- | ------------------------------------------------------------------------------- |
-| Target representation | Common `EventSchema` model                                                      |
-| Ingestion boundary    | Parsers normalise raw telemetry prior to detection                              |
-| Source coupling       | Detection rules operate on normalised fields rather than raw log syntax         |
-| Extension handling    | Source-specific details are accommodated through structured fields where needed |
+The rules and the engine only work with those normalised fields.
 
-## 4. Architectural Responsibilities
+## Consequences
 
-Parsers are responsible for extracting raw fields from source-specific formats and mapping them into `EventSchema`.
+**Positive**
 
-`EventSchema` is responsible for providing a consistent event structure across MiniSOC.
+- Detection rules don't need to know or understand raw log syntax
+- Scalability, adding a new log source only requires a parser
+- unit tests are simpler because of the use of one consistent model
 
-Detection components are responsible for evaluating normalised events without parsing raw log formats directly.
+**Trade-offs**
 
-These responsibilities will remain separate to support maintainability, testing, and future telemetry sources.
+- Every new source will need a new parser and mapping of specific fields
+- Very specific raw log details can be lost if they do not fit in `EventSchema` fields
+- Parsers need careful handling because incosistency and bugs in `event_type` / `status` can effect every downstram relying on it
 
-## 5. Consequences
+## Implementation Status
 
-## Positive
-
-- Detection rules become source-independent.
-- Detection logic does not need to understand every raw log format.
-- New telemetry sources can be added without rewriting existing detection rules.
-- Unit and integration testing become more predictable because components consume a consistent model.
-
-## Trade-offs
-
-- Each new telemetry source requires a dedicated parser or normaliser.
-- Some source-specific information may require extension fields or careful mapping.
-- Normalisation can abstract away fine-grained raw fields if schemas are too rigid.
-
-## 6. Initial Scope
-
-The first implementation supports normalised event representation for initial log sources such as Linux SSH authentication events.
-
-Additional log formats and broader multi-source ingestion pipelines will build on this foundation.
-
-Distributed ingestion, external schema registries, and complex enrichment pipelines are outside the initial scope.
-
-## 7. Implementation Status
-
-_Decision accepted and implemented._
+`EventSchema` lives in `src/minisoc/models/event.py`. Linux SSH parsing maps into it, and `BruteForce` filters on normalised fields such as `event_type == "SSH authentication"` and `status == "Failed"`.
